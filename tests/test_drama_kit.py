@@ -25,6 +25,7 @@ from drama_kit import (
     inspect_cloud_save_cdn_manifest,
     inspect_gpu_shader_texture_pack,
     inspect_accessibility_input_ergonomics,
+    inspect_telemetry_privacy_anticheat,
     standardize_shot_prompt,
     STUDIO_BGM_LIBRARY_PRESETS,
     DEFAULT_NEGATIVE_PROMPT,
@@ -1602,6 +1603,71 @@ class TestOpenShortDramaStudio(unittest.TestCase):
         self.assertTrue(any("CONTROLLER_NAVIGATION_OR_REMAP_MISSING" in v for v in rep_bad.violations))
         self.assertTrue(any("CAPTION_CONTRAST_OR_COLORBLIND_TRAP" in v for v in rep_bad.violations))
         self.assertTrue(any("SKIP_REPLAY_OR_AUDIO_CUE_ACCESSIBILITY_GAP" in v for v in rep_bad.violations))
+
+    def test_inspect_telemetry_privacy_anticheat_passes_clean_wechat_and_ios_app_store(self):
+        rep_wx = inspect_telemetry_privacy_anticheat(
+            {
+                "privacy_consent_before_sdk_init": True,
+                "account_deletion_entry_provided": True,
+                "collected_telemetry_fields": ["session_id", "episode_id", "fps_bucket"],
+                "crash_reporting_enabled": True,
+                "symbols_uploaded_and_stripped_from_bundle": True,
+                "max_events_per_minute": 30,
+                "has_paid_or_ranked_progression": True,
+                "monotonic_clock_drift_guard": True,
+                "server_authoritative_progression_check": True,
+                "offline_event_queue_cap_kb": 128.0,
+                "personalized_tracking_disabled_for_minors": True,
+            },
+            target="wechat_minigame",
+        )
+        self.assertTrue(rep_wx.passed)
+        self.assertEqual(rep_wx.score, 100)
+        self.assertEqual(rep_wx.violations, [])
+
+        rep_ios = inspect_telemetry_privacy_anticheat(
+            {
+                "privacy_consent_before_sdk_init": True,
+                "account_deletion_entry_provided": True,
+                "collected_telemetry_fields": ["session_id", "idfa"],
+                "ios_att_prompt_declared": True,
+                "crash_reporting_enabled": True,
+                "symbols_uploaded_and_stripped_from_bundle": True,
+                "max_events_per_minute": 45,
+                "has_paid_or_ranked_progression": False,
+                "offline_event_queue_cap_kb": 256.0,
+                "personalized_tracking_disabled_for_minors": True,
+            },
+            target="ios_app_store",
+        )
+        self.assertTrue(rep_ios.passed)
+        self.assertEqual(rep_ios.score, 100)
+
+    def test_inspect_telemetry_privacy_anticheat_catches_consent_pii_symbols_tamper_and_queue_traps(self):
+        rep_bad = inspect_telemetry_privacy_anticheat(
+            {
+                "privacy_consent_before_sdk_init": False,
+                "account_deletion_entry_provided": False,
+                "collected_telemetry_fields": ["device_imei", "wifi_bssid", "idfa", "clipboard_text"],
+                "ios_att_prompt_declared": False,
+                "crash_reporting_enabled": True,
+                "symbols_uploaded_and_stripped_from_bundle": False,
+                "max_events_per_minute": 240,
+                "has_paid_or_ranked_progression": True,
+                "monotonic_clock_drift_guard": False,
+                "server_authoritative_progression_check": False,
+                "offline_event_queue_cap_kb": 2048.0,
+                "personalized_tracking_disabled_for_minors": False,
+            },
+            target="ios_app_store",
+        )
+        self.assertFalse(rep_bad.passed)
+        self.assertEqual(rep_bad.score, 0)
+        self.assertTrue(any("CONSENT_BEFORE_SDK_INIT_VIOLATION" in v for v in rep_bad.violations))
+        self.assertTrue(any("PROHIBITED_DEVICE_IDENTIFIER_COLLECTION" in v for v in rep_bad.violations))
+        self.assertTrue(any("SOURCEMAP_EXPOSURE_OR_CRASH_SAMPLING_TRAP" in v for v in rep_bad.violations))
+        self.assertTrue(any("CLIENT_TRUSTED_UNLOCK_OR_LEADERBOARD_TAMPER_RISK" in v for v in rep_bad.violations))
+        self.assertTrue(any("OFFLINE_BUFFER_OR_MINOR_TRACKING_VIOLATION" in v for v in rep_bad.violations))
 
 
 if __name__ == "__main__":

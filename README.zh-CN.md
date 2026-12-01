@@ -67,6 +67,8 @@
     - 面向 **微信小游戏、B站 Toy、iOS Safari H5、Android APK 与 Steam PC** 打包封包前显存与渲染管线确定性审计：强制校验平台硬件压缩纹理配对（移动端 `astc`+`etc2`、PC 端 `bc7`）与峰值显存上限防 iOS WebView 爆显存闪退（`TEXTURE_COMPRESSION_OR_VRAM_VIOLATION`）、拦截 Shader 变体爆炸与缺失首帧 PSO 预编译缓存导致首刀/切镜卡死（`SHADER_VARIANT_OR_PSO_PREWARM_TRAP`）、强制挂载 `webglcontextlost` 恢复与切后台 `visibilitychange` 自动静音暂停（`CONTEXT_LOSS_OR_VISIBILITY_LIFECYCLE_MISSING`）、约束移动端发热帧率上限与互动影游硬件视频解码（`THERMAL_FPS_OR_DECODER_FALLBACK_RISK`），并拦截 `.psd`/`.blend`/`.fbx` 原始工程文件及未剥离 Shader 调试符号混入发行包（`RAW_DCC_SOURCE_OR_DEBUG_SHADER_LEAK`）。
 25. **♿ 光敏频闪安全、44px 触控热区与 Steam Deck 手柄无障碍打包门禁 (`inspect_accessibility_input_ergonomics`)**：
     - 面向 **微信小游戏、B站 Toy、iOS App Store、Steam Deck 与 Steam PC** 提审前无障碍与跨端操控人体工学审计：执行 WCAG 2.3.1 / ITU-R BT.1702 `<= 3.0 Hz` 光敏性癫痫频闪红线或强制光敏警告闪屏 + 减弱特效开关（`PHOTOSENSITIVE_FLASH_HAZARD`）、校验移动端 QTE/抉择按钮 `>= 44px` 最小触控热区、`>= 8px` 防误触间距与刘海/底部手势条 `safe-area-inset` 避让（`TOUCH_HITBOX_OR_SAFE_INSET_VIOLATION`）、强制 Steam Deck / PC 支持完整手柄焦点导航、按键重映射与手柄断连自动暂停（`CONTROLLER_NAVIGATION_OR_REMAP_MISSING`）、核验 `>= 4.5:1` 字幕对比度与非纯红绿 QTE 图标提示（`CAPTION_CONTRAST_OR_COLORBLIND_TRAP`），并确保分支影游二周目已解锁节点快进跳过与关键听觉线索视觉化字幕兜底（`SKIP_REPLAY_OR_AUDIO_CUE_ACCESSIBILITY_GAP`）。
+26. **🔒 埋点隐私最小化、崩溃符号表剥离与防改档反作弊门禁 (`inspect_telemetry_privacy_anticheat`)**：
+    - 面向 **微信/抖音小游戏、TapTap、iOS App Store、Google Play 与 Steam** 提审前隐私合规、崩溃监控与数值防作弊确定性审计：强制未同意隐私弹窗前严禁抢跑初始化三方 SDK 并提供账号/存档注销入口（`CONSENT_BEFORE_SDK_INIT_VIOLATION`）、拦截 `IMEI`/`MAC`/已装应用列表/剪贴板违规采集及 iOS 未声明 ATT 擅采 `IDFA`（`PROHIBITED_DEVICE_IDENTIFIER_COLLECTION`）、强制生产包外置剥离 SourceMap/dSYM 符号表并封顶 `<= 60` 条/分钟埋点节流防卡顿（`SOURCEMAP_EXPOSURE_OR_CRASH_SAMPLING_TRAP`）、针对付费解锁章节/排行榜强制单调时钟防改系统时间与服务端权威进度核验（`CLIENT_TRUSTED_UNLOCK_OR_LEADERBOARD_TAMPER_RISK`），并约束离线缓存队列 `<= 512 KB` 及未成年人关闭个性化追踪（`OFFLINE_BUFFER_OR_MINOR_TRACKING_VIOLATION`）。
 
 ---
 

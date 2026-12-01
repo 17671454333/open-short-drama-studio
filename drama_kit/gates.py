@@ -3469,6 +3469,160 @@ def inspect_accessibility_input_ergonomics(
     )
 
 
+@dataclass
+class TelemetryPrivacyAnticheatReport:
+    passed: bool
+    score: int
+    target: str
+    violations: List[str] = field(default_factory=list)
+    metrics: Dict[str, Any] = field(default_factory=dict)
+
+
+TELEMETRY_PRIVACY_ANTICHEAT_LIMITS: Dict[str, Any] = {
+    "targets": {
+        "wechat_minigame": {
+            "requires_consent_gate": True,
+            "requires_account_deletion": True,
+            "requires_att_for_idfa": False,
+        },
+        "douyin_minigame": {
+            "requires_consent_gate": True,
+            "requires_account_deletion": True,
+            "requires_att_for_idfa": False,
+        },
+        "taptap": {
+            "requires_consent_gate": True,
+            "requires_account_deletion": True,
+            "requires_att_for_idfa": False,
+        },
+        "ios_app_store": {
+            "requires_consent_gate": True,
+            "requires_account_deletion": True,
+            "requires_att_for_idfa": True,
+        },
+        "google_play": {
+            "requires_consent_gate": True,
+            "requires_account_deletion": True,
+            "requires_att_for_idfa": False,
+        },
+        "steam": {
+            "requires_consent_gate": False,
+            "requires_account_deletion": False,
+            "requires_att_for_idfa": False,
+        },
+    },
+    "prohibited_device_identifiers": (
+        "imei",
+        "imsi",
+        "mac_address",
+        "bssid",
+        "installed_apps_list",
+        "clipboard_text",
+        "contacts",
+        "sms_history",
+    ),
+    "max_events_per_minute": 60,
+    "max_offline_queue_kb": 512.0,
+}
+
+
+def inspect_telemetry_privacy_anticheat(
+    manifest: Dict[str, Any],
+    target: str = "wechat_minigame",
+) -> TelemetryPrivacyAnticheatReport:
+    """
+    Deterministic pre-submission telemetry privacy minimization, symbol-stripped crash reporting,
+    and progression/leaderboard anti-cheat gate across WeChat/Douyin Mini-Games, TapTap,
+    iOS App Store, Google Play & Steam:
+    1. Target profile validation (`UNSUPPORTED_TELEMETRY_PRIVACY_TARGET`).
+    2. Pre-consent zero-SDK initialization & mandatory account/data deletion entry audit
+       (`CONSENT_BEFORE_SDK_INIT_VIOLATION`).
+    3. Prohibited hardware identifier / clipboard / app-list harvesting & iOS ATT (`idfa`) gate
+       (`PROHIBITED_DEVICE_IDENTIFIER_COLLECTION`).
+    4. Stripped SourceMap/dSYM crash reporting & `<= 60` events/min telemetry rate-limit check
+       (`SOURCEMAP_EXPOSURE_OR_CRASH_SAMPLING_TRAP`).
+    5. Paid episode / ranked leaderboard server-authoritative progression & monotonic clock-drift
+       anti-cheat verification (`CLIENT_TRUSTED_UNLOCK_OR_LEADERBOARD_TAMPER_RISK`).
+    6. Bounded offline telemetry buffer (`<= 512 KB`) & minor/guest zero-personalized-tracking
+       guard (`OFFLINE_BUFFER_OR_MINOR_TRACKING_VIOLATION`).
+    """
+    violations: List[str] = []
+    targets: Dict[str, Dict[str, Any]] = TELEMETRY_PRIVACY_ANTICHEAT_LIMITS["targets"]
+    target_key = str(target or "wechat_minigame").strip().lower()
+    if target_key not in targets:
+        violations.append(
+            f"UNSUPPORTED_TELEMETRY_PRIVACY_TARGET: Target '{target_key}' not in {sorted(targets.keys())}; falling back to 'wechat_minigame'."
+        )
+        target_key = "wechat_minigame"
+
+    profile = targets[target_key]
+    req_consent = bool(profile["requires_consent_gate"])
+    req_deletion = bool(profile["requires_account_deletion"])
+    req_att = bool(profile["requires_att_for_idfa"])
+
+    consent_gated = bool(manifest.get("privacy_consent_before_sdk_init", False))
+    deletion_entry = bool(manifest.get("account_deletion_entry_provided", False))
+    if (req_consent and not consent_gated) or (req_deletion and not deletion_entry):
+        violations.append(
+            f"CONSENT_BEFORE_SDK_INIT_VIOLATION: Target '{target_key}' requires privacy_consent_before_sdk_init={consent_gated} and account_deletion_entry_provided={deletion_entry}."
+        )
+
+    raw_fields = manifest.get("collected_telemetry_fields") or []
+    norm_fields = [str(f).strip().lower() for f in raw_fields if str(f).strip()]
+    prohibited_tokens = TELEMETRY_PRIVACY_ANTICHEAT_LIMITS["prohibited_device_identifiers"]
+    flagged_fields = [
+        f for f in norm_fields if any(tok in f for tok in prohibited_tokens)
+    ]
+    has_idfa = any("idfa" in f for f in norm_fields)
+    att_declared = bool(manifest.get("ios_att_prompt_declared", False))
+    if flagged_fields or (req_att and has_idfa and not att_declared):
+        violations.append(
+            f"PROHIBITED_DEVICE_IDENTIFIER_COLLECTION: Flagged identifiers={flagged_fields}, idfa={has_idfa} (ios_att_prompt_declared={att_declared})."
+        )
+
+    crash_enabled = bool(manifest.get("crash_reporting_enabled", False))
+    symbols_stripped = bool(manifest.get("symbols_uploaded_and_stripped_from_bundle", False))
+    max_epm_limit = int(TELEMETRY_PRIVACY_ANTICHEAT_LIMITS["max_events_per_minute"])
+    events_per_min = int(manifest.get("max_events_per_minute") or 0)
+    if not crash_enabled or not symbols_stripped or not (1 <= events_per_min <= max_epm_limit):
+        violations.append(
+            f"SOURCEMAP_EXPOSURE_OR_CRASH_SAMPLING_TRAP: crash_reporting_enabled={crash_enabled}, symbols_uploaded_and_stripped_from_bundle={symbols_stripped}, max_events_per_minute={events_per_min} (limit 1..{max_epm_limit})."
+        )
+
+    has_ranked_or_paid = bool(manifest.get("has_paid_or_ranked_progression", False))
+    clock_guard = bool(manifest.get("monotonic_clock_drift_guard", False))
+    server_auth = bool(manifest.get("server_authoritative_progression_check", False))
+    if has_ranked_or_paid and not (clock_guard and server_auth):
+        violations.append(
+            f"CLIENT_TRUSTED_UNLOCK_OR_LEADERBOARD_TAMPER_RISK: monotonic_clock_drift_guard={clock_guard}, server_authoritative_progression_check={server_auth} when has_paid_or_ranked_progression=True."
+        )
+
+    max_queue_limit = float(TELEMETRY_PRIVACY_ANTICHEAT_LIMITS["max_offline_queue_kb"])
+    offline_queue_kb = float(manifest.get("offline_event_queue_cap_kb") or 0.0)
+    minor_safe_tracking = bool(manifest.get("personalized_tracking_disabled_for_minors", False))
+    if not (0.0 < offline_queue_kb <= max_queue_limit) or not minor_safe_tracking:
+        violations.append(
+            f"OFFLINE_BUFFER_OR_MINOR_TRACKING_VIOLATION: offline_event_queue_cap_kb={offline_queue_kb} (limit (0, {max_queue_limit}]), personalized_tracking_disabled_for_minors={minor_safe_tracking}."
+        )
+
+    score = max(0, 100 - len(violations) * 20)
+    return TelemetryPrivacyAnticheatReport(
+        passed=len(violations) == 0,
+        score=score,
+        target=target_key,
+        violations=violations,
+        metrics={
+            "telemetry_field_count": len(norm_fields),
+            "flagged_identifier_count": len(flagged_fields),
+            "max_events_per_minute": events_per_min,
+            "max_events_per_minute_limit": max_epm_limit,
+            "offline_event_queue_cap_kb": round(offline_queue_kb, 2),
+            "requires_consent_gate": req_consent,
+            "has_paid_or_ranked_progression": has_ranked_or_paid,
+        },
+    )
+
+
 
 
 

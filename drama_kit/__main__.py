@@ -27,6 +27,7 @@ from .gates import (
     inspect_cloud_save_cdn_manifest,
     inspect_gpu_shader_texture_pack,
     inspect_accessibility_input_ergonomics,
+    inspect_telemetry_privacy_anticheat,
 )
 from .storyboard_prompt import (
     standardize_shot_prompt,
@@ -506,6 +507,22 @@ def main() -> None:
             },
             target="wechat_minigame",
         )
+        telemetry_privacy_report = inspect_telemetry_privacy_anticheat(
+            {
+                "privacy_consent_before_sdk_init": True,
+                "account_deletion_entry_provided": True,
+                "collected_telemetry_fields": ["session_id", "episode_id", "fps_bucket", "crash_stack_hash"],
+                "crash_reporting_enabled": True,
+                "symbols_uploaded_and_stripped_from_bundle": True,
+                "max_events_per_minute": 24,
+                "has_paid_or_ranked_progression": True,
+                "monotonic_clock_drift_guard": True,
+                "server_authoritative_progression_check": True,
+                "offline_event_queue_cap_kb": 128.0,
+                "personalized_tracking_disabled_for_minors": True,
+            },
+            target="wechat_minigame",
+        )
 
         print(
             json.dumps(
@@ -664,6 +681,13 @@ def main() -> None:
                         "target": accessibility_input_report.target,
                         "violations": accessibility_input_report.violations,
                         "metrics": accessibility_input_report.metrics,
+                    },
+                    "telemetry_privacy_anticheat_gate": {
+                        "passed": telemetry_privacy_report.passed,
+                        "score": telemetry_privacy_report.score,
+                        "target": telemetry_privacy_report.target,
+                        "violations": telemetry_privacy_report.violations,
+                        "metrics": telemetry_privacy_report.metrics,
                     },
                 },
                 ensure_ascii=False,
