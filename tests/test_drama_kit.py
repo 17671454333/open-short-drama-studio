@@ -26,6 +26,7 @@ from drama_kit import (
     inspect_gpu_shader_texture_pack,
     inspect_accessibility_input_ergonomics,
     inspect_telemetry_privacy_anticheat,
+    inspect_liveops_feature_flag_rollback,
     standardize_shot_prompt,
     STUDIO_BGM_LIBRARY_PRESETS,
     DEFAULT_NEGATIVE_PROMPT,
@@ -1668,6 +1669,77 @@ class TestOpenShortDramaStudio(unittest.TestCase):
         self.assertTrue(any("SOURCEMAP_EXPOSURE_OR_CRASH_SAMPLING_TRAP" in v for v in rep_bad.violations))
         self.assertTrue(any("CLIENT_TRUSTED_UNLOCK_OR_LEADERBOARD_TAMPER_RISK" in v for v in rep_bad.violations))
         self.assertTrue(any("OFFLINE_BUFFER_OR_MINOR_TRACKING_VIOLATION" in v for v in rep_bad.violations))
+
+    def test_inspect_liveops_feature_flag_rollback_passes_clean_wechat_and_steam(self):
+        rep_wx = inspect_liveops_feature_flag_rollback(
+            {
+                "feature_flags_count": 5,
+                "kill_switch_armed_for_new_modules": True,
+                "local_default_fallbacks_bundled": True,
+                "initial_canary_rollout_pct": 10.0,
+                "canary_soak_minutes": 45,
+                "crash_free_session_sla_pct": 99.5,
+                "max_black_screen_abort_rate_pct": 0.3,
+                "auto_rollback_on_sla_breach": True,
+                "previous_stable_manifest_pinned": True,
+                "review_mode_cloaking_detected": False,
+                "review_and_production_manifest_parity": True,
+                "remote_config_signature_verified": True,
+                "remote_config_poll_interval_sec": 180,
+            },
+            target="wechat_minigame",
+        )
+        self.assertTrue(rep_wx.passed)
+        self.assertEqual(rep_wx.score, 100)
+        self.assertEqual(rep_wx.violations, [])
+
+        rep_steam = inspect_liveops_feature_flag_rollback(
+            {
+                "feature_flags_count": 3,
+                "kill_switch_armed_for_new_modules": True,
+                "local_default_fallbacks_bundled": True,
+                "initial_canary_rollout_pct": 20.0,
+                "canary_soak_minutes": 20,
+                "crash_free_session_sla_pct": 99.2,
+                "max_black_screen_abort_rate_pct": 0.4,
+                "auto_rollback_on_sla_breach": True,
+                "previous_stable_manifest_pinned": True,
+                "review_mode_cloaking_detected": False,
+                "review_and_production_manifest_parity": False,
+                "remote_config_signature_verified": True,
+                "remote_config_poll_interval_sec": 120,
+            },
+            target="steam",
+        )
+        self.assertTrue(rep_steam.passed)
+        self.assertEqual(rep_steam.score, 100)
+
+    def test_inspect_liveops_feature_flag_rollback_catches_killswitch_canary_rollback_cloaking_and_poll_traps(self):
+        rep_bad = inspect_liveops_feature_flag_rollback(
+            {
+                "feature_flags_count": 0,
+                "kill_switch_armed_for_new_modules": False,
+                "local_default_fallbacks_bundled": False,
+                "initial_canary_rollout_pct": 100.0,
+                "canary_soak_minutes": 5,
+                "crash_free_session_sla_pct": 94.0,
+                "max_black_screen_abort_rate_pct": 3.5,
+                "auto_rollback_on_sla_breach": False,
+                "previous_stable_manifest_pinned": False,
+                "review_mode_cloaking_detected": True,
+                "review_and_production_manifest_parity": False,
+                "remote_config_signature_verified": False,
+                "remote_config_poll_interval_sec": 5,
+            },
+            target="ios_app_store",
+        )
+        self.assertFalse(rep_bad.passed)
+        self.assertEqual(rep_bad.score, 0)
+        self.assertTrue(any("FEATURE_FLAG_KILLSWITCH_OR_FALLBACK_MISSING" in v for v in rep_bad.violations))
+        self.assertTrue(any("CANARY_ROLLOUT_BLAST_RADIUS_EXCEEDED" in v for v in rep_bad.violations))
+        self.assertTrue(any("AUTO_ROLLBACK_CRASH_BREAKER_MISSING" in v for v in rep_bad.violations))
+        self.assertTrue(any("STORE_REVIEW_CLOAKING_VIOLATION" in v for v in rep_bad.violations))
+        self.assertTrue(any("REMOTE_CONFIG_SIGNATURE_OR_POLL_STORM_TRAP" in v for v in rep_bad.violations))
 
 
 if __name__ == "__main__":

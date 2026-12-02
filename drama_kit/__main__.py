@@ -28,6 +28,7 @@ from .gates import (
     inspect_gpu_shader_texture_pack,
     inspect_accessibility_input_ergonomics,
     inspect_telemetry_privacy_anticheat,
+    inspect_liveops_feature_flag_rollback,
 )
 from .storyboard_prompt import (
     standardize_shot_prompt,
@@ -523,6 +524,24 @@ def main() -> None:
             },
             target="wechat_minigame",
         )
+        liveops_rollback_report = inspect_liveops_feature_flag_rollback(
+            {
+                "feature_flags_count": 6,
+                "kill_switch_armed_for_new_modules": True,
+                "local_default_fallbacks_bundled": True,
+                "initial_canary_rollout_pct": 10.0,
+                "canary_soak_minutes": 45,
+                "crash_free_session_sla_pct": 99.6,
+                "max_black_screen_abort_rate_pct": 0.25,
+                "auto_rollback_on_sla_breach": True,
+                "previous_stable_manifest_pinned": True,
+                "review_mode_cloaking_detected": False,
+                "review_and_production_manifest_parity": True,
+                "remote_config_signature_verified": True,
+                "remote_config_poll_interval_sec": 300,
+            },
+            target="wechat_minigame",
+        )
 
         print(
             json.dumps(
@@ -688,6 +707,13 @@ def main() -> None:
                         "target": telemetry_privacy_report.target,
                         "violations": telemetry_privacy_report.violations,
                         "metrics": telemetry_privacy_report.metrics,
+                    },
+                    "liveops_feature_flag_rollback_gate": {
+                        "passed": liveops_rollback_report.passed,
+                        "score": liveops_rollback_report.score,
+                        "target": liveops_rollback_report.target,
+                        "violations": liveops_rollback_report.violations,
+                        "metrics": liveops_rollback_report.metrics,
                     },
                 },
                 ensure_ascii=False,

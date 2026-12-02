@@ -3623,6 +3623,152 @@ def inspect_telemetry_privacy_anticheat(
     )
 
 
+@dataclass
+class LiveopsFeatureFlagRollbackReport:
+    passed: bool
+    score: int
+    target: str
+    violations: List[str] = field(default_factory=list)
+    metrics: Dict[str, Any] = field(default_factory=dict)
+
+
+LIVEOPS_FEATURE_FLAG_ROLLBACK_LIMITS: Dict[str, Any] = {
+    "targets": {
+        "wechat_minigame": {
+            "max_initial_canary_pct": 20.0,
+            "min_soak_minutes": 30,
+            "strict_store_review_parity": True,
+        },
+        "douyin_minigame": {
+            "max_initial_canary_pct": 20.0,
+            "min_soak_minutes": 30,
+            "strict_store_review_parity": True,
+        },
+        "bilibili_toy": {
+            "max_initial_canary_pct": 25.0,
+            "min_soak_minutes": 15,
+            "strict_store_review_parity": True,
+        },
+        "ios_app_store": {
+            "max_initial_canary_pct": 10.0,
+            "min_soak_minutes": 60,
+            "strict_store_review_parity": True,
+        },
+        "google_play": {
+            "max_initial_canary_pct": 20.0,
+            "min_soak_minutes": 30,
+            "strict_store_review_parity": True,
+        },
+        "steam": {
+            "max_initial_canary_pct": 25.0,
+            "min_soak_minutes": 15,
+            "strict_store_review_parity": False,
+        },
+    },
+    "min_crash_free_session_sla_pct": 99.0,
+    "max_black_screen_abort_rate_pct": 0.5,
+    "min_remote_config_poll_sec": 60,
+}
+
+
+def inspect_liveops_feature_flag_rollback(
+    manifest: Dict[str, Any],
+    target: str = "wechat_minigame",
+) -> LiveopsFeatureFlagRollbackReport:
+    """
+    Deterministic pre-release canary rollout, remote feature-flag kill-switch, anti-cloaking
+    store parity, and SLA-breach auto-rollback gate across WeChat/Douyin Mini-Games, Bilibili Toy,
+    iOS App Store, Google Play & Steam:
+    1. Target profile validation (`UNSUPPORTED_LIVEOPS_ROLLBACK_TARGET`).
+    2. Feature-flag kill-switch coverage & bundled offline default fallback verification
+       (`FEATURE_FLAG_KILLSWITCH_OR_FALLBACK_MISSING`).
+    3. Phased canary blast-radius cap & minimum observation soak window check
+       (`CANARY_ROLLOUT_BLAST_RADIUS_EXCEEDED`).
+    4. Crash-free session SLA (`>= 99.0%`), black-screen abort breaker (`<= 0.5%`), and pinned
+       previous-stable manifest rollback check (`AUTO_ROLLBACK_CRASH_BREAKER_MISSING`).
+    5. Store review anti-cloaking & production manifest parity audit
+       (`STORE_REVIEW_CLOAKING_VIOLATION`).
+    6. Cryptographically signed remote config payload & anti-poll-storm (`>= 60s`) verification
+       (`REMOTE_CONFIG_SIGNATURE_OR_POLL_STORM_TRAP`).
+    """
+    violations: List[str] = []
+    targets: Dict[str, Dict[str, Any]] = LIVEOPS_FEATURE_FLAG_ROLLBACK_LIMITS["targets"]
+    target_key = str(target or "wechat_minigame").strip().lower()
+    if target_key not in targets:
+        violations.append(
+            f"UNSUPPORTED_LIVEOPS_ROLLBACK_TARGET: Target '{target_key}' not in {sorted(targets.keys())}; falling back to 'wechat_minigame'."
+        )
+        target_key = "wechat_minigame"
+
+    profile = targets[target_key]
+    max_canary_pct = float(profile["max_initial_canary_pct"])
+    min_soak_min = int(profile["min_soak_minutes"])
+    strict_review_parity = bool(profile["strict_store_review_parity"])
+
+    flag_count = int(manifest.get("feature_flags_count") or 0)
+    killswitch_armed = bool(manifest.get("kill_switch_armed_for_new_modules", False))
+    local_fallbacks = bool(manifest.get("local_default_fallbacks_bundled", False))
+    if flag_count < 1 or not killswitch_armed or not local_fallbacks:
+        violations.append(
+            f"FEATURE_FLAG_KILLSWITCH_OR_FALLBACK_MISSING: feature_flags_count={flag_count} (requires >=1), kill_switch_armed_for_new_modules={killswitch_armed}, local_default_fallbacks_bundled={local_fallbacks}."
+        )
+
+    canary_pct = float(manifest.get("initial_canary_rollout_pct") or 0.0)
+    soak_minutes = int(manifest.get("canary_soak_minutes") or 0)
+    if not (0.1 <= canary_pct <= max_canary_pct) or soak_minutes < min_soak_min:
+        violations.append(
+            f"CANARY_ROLLOUT_BLAST_RADIUS_EXCEEDED: Target '{target_key}' initial_canary_rollout_pct={canary_pct}% (limit [0.1, {max_canary_pct}]), canary_soak_minutes={soak_minutes} (requires >={min_soak_min})."
+        )
+
+    min_crash_free = float(LIVEOPS_FEATURE_FLAG_ROLLBACK_LIMITS["min_crash_free_session_sla_pct"])
+    max_black_screen = float(LIVEOPS_FEATURE_FLAG_ROLLBACK_LIMITS["max_black_screen_abort_rate_pct"])
+    crash_free_sla = float(manifest.get("crash_free_session_sla_pct") or 0.0)
+    black_screen_limit = float(manifest.get("max_black_screen_abort_rate_pct") or 0.0)
+    auto_rollback = bool(manifest.get("auto_rollback_on_sla_breach", False))
+    prev_pinned = bool(manifest.get("previous_stable_manifest_pinned", False))
+    if (
+        crash_free_sla < min_crash_free
+        or not (0.0 < black_screen_limit <= max_black_screen)
+        or not auto_rollback
+        or not prev_pinned
+    ):
+        violations.append(
+            f"AUTO_ROLLBACK_CRASH_BREAKER_MISSING: crash_free_session_sla_pct={crash_free_sla}% (>={min_crash_free}%), max_black_screen_abort_rate_pct={black_screen_limit}% ((0, {max_black_screen}%]), auto_rollback_on_sla_breach={auto_rollback}, previous_stable_manifest_pinned={prev_pinned}."
+        )
+
+    cloaking_detected = bool(manifest.get("review_mode_cloaking_detected", False))
+    review_parity = bool(manifest.get("review_and_production_manifest_parity", False))
+    if cloaking_detected or (strict_review_parity and not review_parity):
+        violations.append(
+            f"STORE_REVIEW_CLOAKING_VIOLATION: Target '{target_key}' review_mode_cloaking_detected={cloaking_detected}, review_and_production_manifest_parity={review_parity} (strict_store_review_parity={strict_review_parity})."
+        )
+
+    min_poll_sec = int(LIVEOPS_FEATURE_FLAG_ROLLBACK_LIMITS["min_remote_config_poll_sec"])
+    sig_verified = bool(manifest.get("remote_config_signature_verified", False))
+    poll_sec = int(manifest.get("remote_config_poll_interval_sec") or 0)
+    if not sig_verified or poll_sec < min_poll_sec:
+        violations.append(
+            f"REMOTE_CONFIG_SIGNATURE_OR_POLL_STORM_TRAP: remote_config_signature_verified={sig_verified}, remote_config_poll_interval_sec={poll_sec}s (requires >={min_poll_sec}s)."
+        )
+
+    score = max(0, 100 - len(violations) * 20)
+    return LiveopsFeatureFlagRollbackReport(
+        passed=len(violations) == 0,
+        score=score,
+        target=target_key,
+        violations=violations,
+        metrics={
+            "feature_flags_count": flag_count,
+            "initial_canary_rollout_pct": round(canary_pct, 2),
+            "max_initial_canary_pct_limit": max_canary_pct,
+            "canary_soak_minutes": soak_minutes,
+            "crash_free_session_sla_pct": round(crash_free_sla, 2),
+            "remote_config_poll_interval_sec": poll_sec,
+            "strict_store_review_parity": strict_review_parity,
+        },
+    )
+
+
 
 
 

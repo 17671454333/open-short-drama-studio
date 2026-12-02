@@ -69,6 +69,8 @@
     - 面向 **微信小游戏、B站 Toy、iOS App Store、Steam Deck 与 Steam PC** 提审前无障碍与跨端操控人体工学审计：执行 WCAG 2.3.1 / ITU-R BT.1702 `<= 3.0 Hz` 光敏性癫痫频闪红线或强制光敏警告闪屏 + 减弱特效开关（`PHOTOSENSITIVE_FLASH_HAZARD`）、校验移动端 QTE/抉择按钮 `>= 44px` 最小触控热区、`>= 8px` 防误触间距与刘海/底部手势条 `safe-area-inset` 避让（`TOUCH_HITBOX_OR_SAFE_INSET_VIOLATION`）、强制 Steam Deck / PC 支持完整手柄焦点导航、按键重映射与手柄断连自动暂停（`CONTROLLER_NAVIGATION_OR_REMAP_MISSING`）、核验 `>= 4.5:1` 字幕对比度与非纯红绿 QTE 图标提示（`CAPTION_CONTRAST_OR_COLORBLIND_TRAP`），并确保分支影游二周目已解锁节点快进跳过与关键听觉线索视觉化字幕兜底（`SKIP_REPLAY_OR_AUDIO_CUE_ACCESSIBILITY_GAP`）。
 26. **🔒 埋点隐私最小化、崩溃符号表剥离与防改档反作弊门禁 (`inspect_telemetry_privacy_anticheat`)**：
     - 面向 **微信/抖音小游戏、TapTap、iOS App Store、Google Play 与 Steam** 提审前隐私合规、崩溃监控与数值防作弊确定性审计：强制未同意隐私弹窗前严禁抢跑初始化三方 SDK 并提供账号/存档注销入口（`CONSENT_BEFORE_SDK_INIT_VIOLATION`）、拦截 `IMEI`/`MAC`/已装应用列表/剪贴板违规采集及 iOS 未声明 ATT 擅采 `IDFA`（`PROHIBITED_DEVICE_IDENTIFIER_COLLECTION`）、强制生产包外置剥离 SourceMap/dSYM 符号表并封顶 `<= 60` 条/分钟埋点节流防卡顿（`SOURCEMAP_EXPOSURE_OR_CRASH_SAMPLING_TRAP`）、针对付费解锁章节/排行榜强制单调时钟防改系统时间与服务端权威进度核验（`CLIENT_TRUSTED_UNLOCK_OR_LEADERBOARD_TAMPER_RISK`），并约束离线缓存队列 `<= 512 KB` 及未成年人关闭个性化追踪（`OFFLINE_BUFFER_OR_MINOR_TRACKING_VIOLATION`）。
+27. **🚦 实盘灰度放量、远程特性熔断开关与反审核伪装自动回滚门禁 (`inspect_liveops_feature_flag_rollback`)**：
+    - 面向 **微信/抖音小游戏、B站 Toy、iOS App Store、Google Play 与 Steam** 灰度发版与线上热更防护确定性审计：强制新功能模块挂载远程熔断开关（Kill-Switch）并内置本地离线默认兜底防远端超时白屏（`FEATURE_FLAG_KILLSWITCH_OR_FALLBACK_MISSING`）、约束首波小流量灰度爆炸半径（`<= 10%~25%`）与最短驻留观察窗口（`CANARY_ROLLOUT_BLAST_RADIUS_EXCEEDED`）、强制绑定 `>= 99.0%` 无崩溃会话率 SLA、`<= 0.5%` 首帧黑屏熔断线及上一稳定版热更清单回滚指针（`AUTO_ROLLBACK_CRASH_BREAKER_MISSING`）、严禁提审期隐藏付费/未审分支并在过审后动态切开关的违规伪装行为（`STORE_REVIEW_CLOAKING_VIOLATION`），并强制远程配置数字签名防篡改与 `>= 60s` 防轮询风暴间隔（`REMOTE_CONFIG_SIGNATURE_OR_POLL_STORM_TRAP`）。
 
 ---
 
