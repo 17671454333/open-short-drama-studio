@@ -29,6 +29,7 @@ from .gates import (
     inspect_accessibility_input_ergonomics,
     inspect_telemetry_privacy_anticheat,
     inspect_liveops_feature_flag_rollback,
+    inspect_ugc_moderation_age_rating,
 )
 from .storyboard_prompt import (
     standardize_shot_prompt,
@@ -542,6 +543,23 @@ def main() -> None:
             },
             target="wechat_minigame",
         )
+        ugc_moderation_report = inspect_ugc_moderation_age_rating(
+            {
+                "has_user_text_input": True,
+                "ai_npc_dialogue_enabled": True,
+                "sync_text_moderation_api_wired": True,
+                "bundled_offline_sensitive_lexicon": True,
+                "system_prompt_immutable_delimiter": True,
+                "output_post_moderation_screen": True,
+                "max_user_input_chars": 120,
+                "in_app_report_and_block_entry": True,
+                "ai_interactive_output_watermark": True,
+                "declared_age_rating": "12+",
+                "content_descriptors": ["mild_fantasy_combat", "mild_suspense"],
+                "allows_custom_image_upload": False,
+            },
+            target="wechat_minigame",
+        )
 
         print(
             json.dumps(
@@ -714,6 +732,13 @@ def main() -> None:
                         "target": liveops_rollback_report.target,
                         "violations": liveops_rollback_report.violations,
                         "metrics": liveops_rollback_report.metrics,
+                    },
+                    "ugc_moderation_age_rating_gate": {
+                        "passed": ugc_moderation_report.passed,
+                        "score": ugc_moderation_report.score,
+                        "target": ugc_moderation_report.target,
+                        "violations": ugc_moderation_report.violations,
+                        "metrics": ugc_moderation_report.metrics,
                     },
                 },
                 ensure_ascii=False,

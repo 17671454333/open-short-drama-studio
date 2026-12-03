@@ -3769,6 +3769,198 @@ def inspect_liveops_feature_flag_rollback(
     )
 
 
+@dataclass
+class UgcModerationAgeRatingReport:
+    passed: bool
+    score: int
+    target: str
+    violations: List[str] = field(default_factory=list)
+    metrics: Dict[str, Any] = field(default_factory=dict)
+
+
+UGC_MODERATION_AGE_RATING_LIMITS: Dict[str, Any] = {
+    "targets": {
+        "wechat_minigame": {
+            "requires_sync_ugc_api": True,
+            "requires_aigc_interactive_watermark": True,
+            "prohibited_descriptors": ("explicit_nudity", "real_money_gambling", "gore_dismemberment"),
+        },
+        "douyin_minigame": {
+            "requires_sync_ugc_api": True,
+            "requires_aigc_interactive_watermark": True,
+            "prohibited_descriptors": ("explicit_nudity", "real_money_gambling", "gore_dismemberment"),
+        },
+        "bilibili_toy": {
+            "requires_sync_ugc_api": True,
+            "requires_aigc_interactive_watermark": True,
+            "prohibited_descriptors": ("explicit_nudity", "real_money_gambling", "gore_dismemberment"),
+        },
+        "ios_app_store": {
+            "requires_sync_ugc_api": True,
+            "requires_aigc_interactive_watermark": False,
+            "prohibited_descriptors": ("explicit_nudity", "real_money_gambling"),
+        },
+        "google_play": {
+            "requires_sync_ugc_api": True,
+            "requires_aigc_interactive_watermark": False,
+            "prohibited_descriptors": ("explicit_nudity", "real_money_gambling"),
+        },
+        "steam": {
+            "requires_sync_ugc_api": False,
+            "requires_aigc_interactive_watermark": False,
+            "prohibited_descriptors": ("real_money_gambling",),
+        },
+    },
+    "rating_min_age": {
+        "8+": 8,
+        "12+": 12,
+        "16+": 16,
+        "18+": 18,
+    },
+    "descriptor_min_age": {
+        "mild_fantasy_combat": 8,
+        "mild_suspense": 12,
+        "moderate_violence": 12,
+        "intense_horror": 16,
+        "simulated_casino": 16,
+        "mature_romance": 16,
+        "gore_dismemberment": 18,
+        "explicit_nudity": 18,
+        "real_money_gambling": 99,
+    },
+    "max_user_input_chars_limit": 200,
+    "max_custom_upload_kb_limit": 2048.0,
+}
+
+
+def inspect_ugc_moderation_age_rating(
+    manifest: Dict[str, Any],
+    target: str = "wechat_minigame",
+) -> UgcModerationAgeRatingReport:
+    """
+    Deterministic pre-submission UGC content moderation, AI NPC prompt-injection guardrail,
+    AIGC interactive watermark & store age-rating parity gate across WeChat/Douyin Mini-Games,
+    Bilibili Toy, iOS App Store, Google Play & Steam:
+    1. Target profile validation (`UNSUPPORTED_MODERATION_RATING_TARGET`).
+    2. Real-time synchronous UGC text moderation API (`msgSecCheck` / server filter) & offline
+       sensitive lexicon fallback audit (`UGC_MODERATION_FILTER_OR_FALLBACK_MISSING`).
+    3. AI NPC dialogue system-prompt immutable delimiter, post-generation output moderation &
+       `<= 200` char input length cap audit (`AI_NPC_PROMPT_INJECTION_OR_OUTPUT_UNSCREENED`).
+    4. In-app one-click report/block entry & mandatory AIGC interactive dialogue watermark audit
+       (`UGC_REPORT_ENTRY_OR_AIGC_WATERMARK_MISSING`).
+    5. Declared store age-rating (`8+`/`12+`/`16+`/`18+`) vs. mature content descriptor parity
+       & channel-prohibited content audit (`AGE_RATING_DESCRIPTOR_MISMATCH_OR_PROHIBITED`).
+    6. Custom image/avatar upload NSFW+OCR screening, EXIF GPS stripping & `<= 2048 KB` cap audit
+       (`CUSTOM_UPLOAD_SCAN_OR_EXIF_STRIP_MISSING`).
+    """
+    violations: List[str] = []
+    targets: Dict[str, Dict[str, Any]] = UGC_MODERATION_AGE_RATING_LIMITS["targets"]
+    target_key = str(target or "wechat_minigame").strip().lower()
+    if target_key not in targets:
+        violations.append(
+            f"UNSUPPORTED_MODERATION_RATING_TARGET: Target '{target_key}' not in {sorted(targets.keys())}; falling back to 'wechat_minigame'."
+        )
+        target_key = "wechat_minigame"
+
+    profile = targets[target_key]
+    req_sync_api = bool(profile["requires_sync_ugc_api"])
+    req_aigc_wm = bool(profile["requires_aigc_interactive_watermark"])
+    prohibited_set = set(profile["prohibited_descriptors"])
+
+    has_user_text = bool(manifest.get("has_user_text_input", False))
+    ai_npc_enabled = bool(manifest.get("ai_npc_dialogue_enabled", False))
+    sync_api_ok = bool(manifest.get("sync_text_moderation_api_wired", False))
+    offline_lexicon_ok = bool(manifest.get("bundled_offline_sensitive_lexicon", False))
+
+    if has_user_text or ai_npc_enabled:
+        if not offline_lexicon_ok or (req_sync_api and not sync_api_ok):
+            violations.append(
+                f"UGC_MODERATION_FILTER_OR_FALLBACK_MISSING: Target '{target_key}' requires bundled_offline_sensitive_lexicon={offline_lexicon_ok} and sync_text_moderation_api_wired={sync_api_ok} (required={req_sync_api})."
+            )
+
+    max_input_limit = int(UGC_MODERATION_AGE_RATING_LIMITS["max_user_input_chars_limit"])
+    max_input_chars = int(manifest.get("max_user_input_chars") or 0)
+    delim_ok = bool(manifest.get("system_prompt_immutable_delimiter", False))
+    post_screen_ok = bool(manifest.get("output_post_moderation_screen", False))
+    if ai_npc_enabled and (
+        not delim_ok
+        or not post_screen_ok
+        or not (1 <= max_input_chars <= max_input_limit)
+    ):
+        violations.append(
+            f"AI_NPC_PROMPT_INJECTION_OR_OUTPUT_UNSCREENED: system_prompt_immutable_delimiter={delim_ok}, output_post_moderation_screen={post_screen_ok}, max_user_input_chars={max_input_chars} (limit [1, {max_input_limit}])."
+        )
+
+    report_entry_ok = bool(manifest.get("in_app_report_and_block_entry", False))
+    aigc_wm_ok = bool(manifest.get("ai_interactive_output_watermark", False))
+    if (has_user_text or ai_npc_enabled) and (
+        not report_entry_ok or (ai_npc_enabled and req_aigc_wm and not aigc_wm_ok)
+    ):
+        violations.append(
+            f"UGC_REPORT_ENTRY_OR_AIGC_WATERMARK_MISSING: in_app_report_and_block_entry={report_entry_ok}, ai_interactive_output_watermark={aigc_wm_ok} (required={ai_npc_enabled and req_aigc_wm})."
+        )
+
+    rating_map: Dict[str, int] = UGC_MODERATION_AGE_RATING_LIMITS["rating_min_age"]
+    desc_map: Dict[str, int] = UGC_MODERATION_AGE_RATING_LIMITS["descriptor_min_age"]
+    declared_rating = str(manifest.get("declared_age_rating") or "").strip()
+    descriptors = [
+        str(d or "").strip().lower()
+        for d in (manifest.get("content_descriptors") or [])
+        if str(d or "").strip()
+    ]
+    rating_issues: List[str] = []
+    if declared_rating not in rating_map:
+        rating_issues.append(f"invalid_declared_rating='{declared_rating}'")
+        declared_age = 0
+    else:
+        declared_age = rating_map[declared_rating]
+
+    for desc in descriptors:
+        if desc in prohibited_set:
+            rating_issues.append(f"prohibited_on_{target_key}='{desc}'")
+        elif desc not in desc_map:
+            rating_issues.append(f"unknown_descriptor='{desc}'")
+        elif declared_age > 0 and desc_map[desc] > declared_age:
+            rating_issues.append(f"descriptor='{desc}'_requires_{desc_map[desc]}+_exceeds_{declared_rating}")
+
+    if rating_issues:
+        violations.append(
+            f"AGE_RATING_DESCRIPTOR_MISMATCH_OR_PROHIBITED: Age-rating parity failed: {rating_issues}."
+        )
+
+    allows_upload = bool(manifest.get("allows_custom_image_upload", False))
+    nsfw_ocr_ok = bool(manifest.get("image_upload_nsfw_ocr_scan_wired", False))
+    exif_strip_ok = bool(manifest.get("strip_exif_gps_on_upload", False))
+    max_upload_limit = float(UGC_MODERATION_AGE_RATING_LIMITS["max_custom_upload_kb_limit"])
+    max_upload_kb = float(manifest.get("max_custom_upload_kb") or 0.0)
+    if allows_upload and (
+        not nsfw_ocr_ok
+        or not exif_strip_ok
+        or not (0.0 < max_upload_kb <= max_upload_limit)
+    ):
+        violations.append(
+            f"CUSTOM_UPLOAD_SCAN_OR_EXIF_STRIP_MISSING: image_upload_nsfw_ocr_scan_wired={nsfw_ocr_ok}, strip_exif_gps_on_upload={exif_strip_ok}, max_custom_upload_kb={max_upload_kb} (limit (0, {max_upload_limit}])."
+        )
+
+    score = max(0, 100 - len(violations) * 20)
+    return UgcModerationAgeRatingReport(
+        passed=len(violations) == 0,
+        score=score,
+        target=target_key,
+        violations=violations,
+        metrics={
+            "declared_age_rating": declared_rating,
+            "descriptor_count": len(descriptors),
+            "ai_npc_dialogue_enabled": ai_npc_enabled,
+            "has_user_text_input": has_user_text,
+            "max_user_input_chars": max_input_chars,
+            "allows_custom_image_upload": allows_upload,
+            "requires_sync_ugc_api": req_sync_api,
+        },
+    )
+
+
+
 
 
 

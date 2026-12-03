@@ -27,6 +27,7 @@ from drama_kit import (
     inspect_accessibility_input_ergonomics,
     inspect_telemetry_privacy_anticheat,
     inspect_liveops_feature_flag_rollback,
+    inspect_ugc_moderation_age_rating,
     standardize_shot_prompt,
     STUDIO_BGM_LIBRARY_PRESETS,
     DEFAULT_NEGATIVE_PROMPT,
@@ -1740,6 +1741,76 @@ class TestOpenShortDramaStudio(unittest.TestCase):
         self.assertTrue(any("AUTO_ROLLBACK_CRASH_BREAKER_MISSING" in v for v in rep_bad.violations))
         self.assertTrue(any("STORE_REVIEW_CLOAKING_VIOLATION" in v for v in rep_bad.violations))
         self.assertTrue(any("REMOTE_CONFIG_SIGNATURE_OR_POLL_STORM_TRAP" in v for v in rep_bad.violations))
+
+    def test_inspect_ugc_moderation_age_rating_passes_clean_wechat_and_steam(self):
+        rep_wx = inspect_ugc_moderation_age_rating(
+            {
+                "has_user_text_input": True,
+                "ai_npc_dialogue_enabled": True,
+                "sync_text_moderation_api_wired": True,
+                "bundled_offline_sensitive_lexicon": True,
+                "system_prompt_immutable_delimiter": True,
+                "output_post_moderation_screen": True,
+                "max_user_input_chars": 100,
+                "in_app_report_and_block_entry": True,
+                "ai_interactive_output_watermark": True,
+                "declared_age_rating": "12+",
+                "content_descriptors": ["mild_fantasy_combat", "moderate_violence"],
+                "allows_custom_image_upload": True,
+                "image_upload_nsfw_ocr_scan_wired": True,
+                "strip_exif_gps_on_upload": True,
+                "max_custom_upload_kb": 1024.0,
+            },
+            target="wechat_minigame",
+        )
+        self.assertTrue(rep_wx.passed)
+        self.assertEqual(rep_wx.score, 100)
+        self.assertEqual(rep_wx.violations, [])
+
+        rep_steam = inspect_ugc_moderation_age_rating(
+            {
+                "has_user_text_input": True,
+                "ai_npc_dialogue_enabled": False,
+                "sync_text_moderation_api_wired": False,
+                "bundled_offline_sensitive_lexicon": True,
+                "in_app_report_and_block_entry": True,
+                "declared_age_rating": "18+",
+                "content_descriptors": ["intense_horror", "gore_dismemberment"],
+                "allows_custom_image_upload": False,
+            },
+            target="steam",
+        )
+        self.assertTrue(rep_steam.passed)
+        self.assertEqual(rep_steam.score, 100)
+
+    def test_inspect_ugc_moderation_age_rating_catches_ugc_injection_report_rating_and_upload_traps(self):
+        rep_bad = inspect_ugc_moderation_age_rating(
+            {
+                "has_user_text_input": True,
+                "ai_npc_dialogue_enabled": True,
+                "sync_text_moderation_api_wired": False,
+                "bundled_offline_sensitive_lexicon": False,
+                "system_prompt_immutable_delimiter": False,
+                "output_post_moderation_screen": False,
+                "max_user_input_chars": 1500,
+                "in_app_report_and_block_entry": False,
+                "ai_interactive_output_watermark": False,
+                "declared_age_rating": "8+",
+                "content_descriptors": ["intense_horror", "real_money_gambling"],
+                "allows_custom_image_upload": True,
+                "image_upload_nsfw_ocr_scan_wired": False,
+                "strip_exif_gps_on_upload": False,
+                "max_custom_upload_kb": 8192.0,
+            },
+            target="wechat_minigame",
+        )
+        self.assertFalse(rep_bad.passed)
+        self.assertEqual(rep_bad.score, 0)
+        self.assertTrue(any("UGC_MODERATION_FILTER_OR_FALLBACK_MISSING" in v for v in rep_bad.violations))
+        self.assertTrue(any("AI_NPC_PROMPT_INJECTION_OR_OUTPUT_UNSCREENED" in v for v in rep_bad.violations))
+        self.assertTrue(any("UGC_REPORT_ENTRY_OR_AIGC_WATERMARK_MISSING" in v for v in rep_bad.violations))
+        self.assertTrue(any("AGE_RATING_DESCRIPTOR_MISMATCH_OR_PROHIBITED" in v for v in rep_bad.violations))
+        self.assertTrue(any("CUSTOM_UPLOAD_SCAN_OR_EXIF_STRIP_MISSING" in v for v in rep_bad.violations))
 
 
 if __name__ == "__main__":
