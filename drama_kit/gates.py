@@ -3960,6 +3960,143 @@ def inspect_ugc_moderation_age_rating(
     )
 
 
+@dataclass
+class SupplyChainReproducibleReport:
+    passed: bool
+    score: int
+    target: str
+    violations: List[str] = field(default_factory=list)
+    metrics: Dict[str, Any] = field(default_factory=dict)
+
+
+SUPPLY_CHAIN_REPRODUCIBLE_LIMITS: Dict[str, Any] = {
+    "targets": {
+        "wechat_minigame": {"requires_code_signing": False, "requires_sbom": True, "max_high_vulns": 0},
+        "douyin_minigame": {"requires_code_signing": False, "requires_sbom": True, "max_high_vulns": 0},
+        "bilibili_toy": {"requires_code_signing": False, "requires_sbom": True, "max_high_vulns": 0},
+        "android_apk": {"requires_code_signing": True, "requires_sbom": True, "max_high_vulns": 0},
+        "windows_exe": {"requires_code_signing": True, "requires_sbom": True, "max_high_vulns": 0},
+        "steam": {"requires_code_signing": True, "requires_sbom": True, "max_high_vulns": 0},
+    },
+    "valid_sbom_formats": ("cyclonedx-1.5", "cyclonedx-1.6", "spdx-2.3"),
+    "floating_version_tokens": ("*", "latest", "next", "canary", "nightly", "main", "master", "head"),
+}
+
+
+def inspect_supply_chain_reproducible_build(
+    manifest: Dict[str, Any],
+    target: str = "wechat_minigame",
+) -> SupplyChainReproducibleReport:
+    """
+    Deterministic pre-release software supply-chain security, CycloneDX/SPDX SBOM,
+    reproducible archive build & binary attestation gate across WeChat/Douyin Mini-Games,
+    Bilibili Toy, Android APK, Windows EXE & Steam:
+    1. Target profile validation (`UNSUPPORTED_SUPPLY_CHAIN_TARGET`).
+    2. Committed lockfile & floating dependency version (`latest`/`*`/unpinned git URL) audit
+       (`LOCKFILE_MISSING_OR_FLOATING_DEPENDENCY`).
+    3. Reproducible build determinism (`SOURCE_DATE_EPOCH`, deterministic archive entry order
+       & bit-for-bit reproducible artifact SHA-256) audit to preserve delta hot-updates
+       (`NON_REPRODUCIBLE_BUILD_ARTIFACT`).
+    4. CycloneDX/SPDX SBOM generation & zero critical/high CVE vulnerability audit
+       (`SBOM_MISSING_OR_CRITICAL_VULN_UNRESOLVED`).
+    5. Native addon / WebAssembly `.wasm` hash allowlist & release code-signing audit
+       (`UNSIGNED_BINARY_OR_UNVERIFIED_WASM_MODULE`).
+    6. Clean git commit provenance SHA & CI secret environment passthrough isolation audit
+       (`BUILD_PROVENANCE_OR_ENV_SECRET_RESIDUE`).
+    """
+    violations: List[str] = []
+    targets: Dict[str, Dict[str, Any]] = SUPPLY_CHAIN_REPRODUCIBLE_LIMITS["targets"]
+    target_key = str(target or "wechat_minigame").strip().lower()
+    if target_key not in targets:
+        violations.append(
+            f"UNSUPPORTED_SUPPLY_CHAIN_TARGET: Target '{target_key}' not in {sorted(targets.keys())}; falling back to 'wechat_minigame'."
+        )
+        target_key = "wechat_minigame"
+
+    profile = targets[target_key]
+    req_signing = bool(profile["requires_code_signing"])
+    req_sbom = bool(profile["requires_sbom"])
+    max_high_vulns = int(profile["max_high_vulns"])
+
+    lockfile_ok = bool(manifest.get("lockfile_committed", False))
+    deps = manifest.get("dependencies") or []
+    floating_tokens = set(SUPPLY_CHAIN_REPRODUCIBLE_LIMITS["floating_version_tokens"])
+    floating_deps: List[str] = []
+    for dep in deps:
+        if not isinstance(dep, dict):
+            continue
+        dep_name = str(dep.get("name") or "unknown").strip()
+        ver = str(dep.get("version") or "").strip()
+        ver_low = ver.lower()
+        if not ver or ver_low in floating_tokens or ver.startswith((">=", ">", "^", "~")):
+            floating_deps.append(f"{dep_name}@{ver or 'EMPTY'}")
+        elif ("git+" in ver_low or ver_low.startswith("github:")) and not re.search(r"#[0-9a-fA-F]{7,40}$", ver):
+            floating_deps.append(f"{dep_name}@{ver}")
+
+    if not lockfile_ok or floating_deps:
+        violations.append(
+            f"LOCKFILE_MISSING_OR_FLOATING_DEPENDENCY: lockfile_committed={lockfile_ok}, floating_or_unpinned_dependencies={floating_deps}."
+        )
+
+    epoch_pinned = bool(manifest.get("source_date_epoch_pinned", False))
+    det_order = bool(manifest.get("deterministic_archive_order", False))
+    hash_repro = bool(manifest.get("artifact_hash_reproducible", False))
+    if not (epoch_pinned and det_order and hash_repro):
+        violations.append(
+            f"NON_REPRODUCIBLE_BUILD_ARTIFACT: source_date_epoch_pinned={epoch_pinned}, deterministic_archive_order={det_order}, artifact_hash_reproducible={hash_repro} (breaks delta hot-update patches)."
+        )
+
+    valid_sbom_formats = SUPPLY_CHAIN_REPRODUCIBLE_LIMITS["valid_sbom_formats"]
+    sbom_gen = bool(manifest.get("sbom_generated", False))
+    sbom_fmt = str(manifest.get("sbom_format") or "").strip().lower()
+    crit_vulns = int(manifest.get("critical_vuln_count") if manifest.get("critical_vuln_count") is not None else 0)
+    high_vulns = int(manifest.get("high_vuln_count") if manifest.get("high_vuln_count") is not None else 0)
+    if (
+        (req_sbom and (not sbom_gen or sbom_fmt not in valid_sbom_formats))
+        or crit_vulns != 0
+        or high_vulns < 0
+        or high_vulns > max_high_vulns
+    ):
+        violations.append(
+            f"SBOM_MISSING_OR_CRITICAL_VULN_UNRESOLVED: sbom_generated={sbom_gen}, sbom_format='{sbom_fmt}' (allowed={valid_sbom_formats}), critical_vuln_count={crit_vulns}, high_vuln_count={high_vulns} (max={max_high_vulns})."
+        )
+
+    has_wasm_native = bool(manifest.get("has_wasm_or_native_addons", False))
+    allowlist_ok = bool(manifest.get("binary_allowlist_hashes_verified", False))
+    signed_ok = bool(manifest.get("native_binaries_signed", False))
+    if (has_wasm_native and not allowlist_ok) or (req_signing and not signed_ok):
+        violations.append(
+            f"UNSIGNED_BINARY_OR_UNVERIFIED_WASM_MODULE: has_wasm_or_native_addons={has_wasm_native}, binary_allowlist_hashes_verified={allowlist_ok}, native_binaries_signed={signed_ok} (requires_code_signing={req_signing})."
+        )
+
+    raw_env_leak = bool(manifest.get("raw_ci_env_passthrough", False))
+    dirty_tree = bool(manifest.get("dirty_worktree_build", False))
+    commit_sha = str(manifest.get("git_commit_sha") or "").strip()
+    valid_sha = bool(re.fullmatch(r"[0-9a-fA-F]{7,40}", commit_sha))
+    if raw_env_leak or dirty_tree or not valid_sha:
+        violations.append(
+            f"BUILD_PROVENANCE_OR_ENV_SECRET_RESIDUE: raw_ci_env_passthrough={raw_env_leak}, dirty_worktree_build={dirty_tree}, git_commit_sha='{commit_sha}' (valid_hex_sha={valid_sha})."
+        )
+
+    score = max(0, 100 - len(violations) * 20)
+    return SupplyChainReproducibleReport(
+        passed=len(violations) == 0,
+        score=score,
+        target=target_key,
+        violations=violations,
+        metrics={
+            "dependency_count": len(deps),
+            "floating_dependency_count": len(floating_deps),
+            "sbom_format": sbom_fmt,
+            "critical_vuln_count": crit_vulns,
+            "high_vuln_count": high_vulns,
+            "has_wasm_or_native_addons": has_wasm_native,
+            "requires_code_signing": req_signing,
+            "artifact_hash_reproducible": hash_repro,
+        },
+    )
+
+
 
 
 

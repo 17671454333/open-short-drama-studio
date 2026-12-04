@@ -28,6 +28,7 @@ from drama_kit import (
     inspect_telemetry_privacy_anticheat,
     inspect_liveops_feature_flag_rollback,
     inspect_ugc_moderation_age_rating,
+    inspect_supply_chain_reproducible_build,
     standardize_shot_prompt,
     STUDIO_BGM_LIBRARY_PRESETS,
     DEFAULT_NEGATIVE_PROMPT,
@@ -1811,6 +1812,89 @@ class TestOpenShortDramaStudio(unittest.TestCase):
         self.assertTrue(any("UGC_REPORT_ENTRY_OR_AIGC_WATERMARK_MISSING" in v for v in rep_bad.violations))
         self.assertTrue(any("AGE_RATING_DESCRIPTOR_MISMATCH_OR_PROHIBITED" in v for v in rep_bad.violations))
         self.assertTrue(any("CUSTOM_UPLOAD_SCAN_OR_EXIF_STRIP_MISSING" in v for v in rep_bad.violations))
+
+    def test_inspect_supply_chain_reproducible_build_passes_clean_wechat_and_windows_exe(self):
+        rep_wx = inspect_supply_chain_reproducible_build(
+            {
+                "lockfile_committed": True,
+                "dependencies": [
+                    {"name": "pixi.js", "version": "8.4.1"},
+                    {"name": "ffmpeg-wasm-core", "version": "git+https://github.com/org/pkg.git#9f8e7d6c5b4a3210"},
+                ],
+                "source_date_epoch_pinned": True,
+                "deterministic_archive_order": True,
+                "artifact_hash_reproducible": True,
+                "sbom_generated": True,
+                "sbom_format": "cyclonedx-1.5",
+                "critical_vuln_count": 0,
+                "high_vuln_count": 0,
+                "has_wasm_or_native_addons": True,
+                "binary_allowlist_hashes_verified": True,
+                "native_binaries_signed": False,
+                "raw_ci_env_passthrough": False,
+                "dirty_worktree_build": False,
+                "git_commit_sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+            },
+            target="wechat_minigame",
+        )
+        self.assertTrue(rep_wx.passed)
+        self.assertEqual(rep_wx.score, 100)
+        self.assertEqual(rep_wx.violations, [])
+
+        rep_win = inspect_supply_chain_reproducible_build(
+            {
+                "lockfile_committed": True,
+                "dependencies": [{"name": "godot-steam", "version": "4.3.2"}],
+                "source_date_epoch_pinned": True,
+                "deterministic_archive_order": True,
+                "artifact_hash_reproducible": True,
+                "sbom_generated": True,
+                "sbom_format": "spdx-2.3",
+                "critical_vuln_count": 0,
+                "high_vuln_count": 0,
+                "has_wasm_or_native_addons": True,
+                "binary_allowlist_hashes_verified": True,
+                "native_binaries_signed": True,
+                "raw_ci_env_passthrough": False,
+                "dirty_worktree_build": False,
+                "git_commit_sha": "9f8e7d6",
+            },
+            target="windows_exe",
+        )
+        self.assertTrue(rep_win.passed)
+        self.assertEqual(rep_win.score, 100)
+
+    def test_inspect_supply_chain_reproducible_build_catches_lockfile_repro_sbom_signing_and_env_traps(self):
+        rep_bad = inspect_supply_chain_reproducible_build(
+            {
+                "lockfile_committed": False,
+                "dependencies": [
+                    {"name": "three-extra", "version": "latest"},
+                    {"name": "sdk-bridge", "version": "git+https://github.com/org/bridge.git"},
+                ],
+                "source_date_epoch_pinned": False,
+                "deterministic_archive_order": False,
+                "artifact_hash_reproducible": False,
+                "sbom_generated": False,
+                "sbom_format": "unknown",
+                "critical_vuln_count": 2,
+                "high_vuln_count": 5,
+                "has_wasm_or_native_addons": True,
+                "binary_allowlist_hashes_verified": False,
+                "native_binaries_signed": False,
+                "raw_ci_env_passthrough": True,
+                "dirty_worktree_build": True,
+                "git_commit_sha": "not-a-valid-sha!",
+            },
+            target="windows_exe",
+        )
+        self.assertFalse(rep_bad.passed)
+        self.assertEqual(rep_bad.score, 0)
+        self.assertTrue(any("LOCKFILE_MISSING_OR_FLOATING_DEPENDENCY" in v for v in rep_bad.violations))
+        self.assertTrue(any("NON_REPRODUCIBLE_BUILD_ARTIFACT" in v for v in rep_bad.violations))
+        self.assertTrue(any("SBOM_MISSING_OR_CRITICAL_VULN_UNRESOLVED" in v for v in rep_bad.violations))
+        self.assertTrue(any("UNSIGNED_BINARY_OR_UNVERIFIED_WASM_MODULE" in v for v in rep_bad.violations))
+        self.assertTrue(any("BUILD_PROVENANCE_OR_ENV_SECRET_RESIDUE" in v for v in rep_bad.violations))
 
 
 if __name__ == "__main__":

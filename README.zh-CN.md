@@ -73,6 +73,8 @@
     - 面向 **微信/抖音小游戏、B站 Toy、iOS App Store、Google Play 与 Steam** 灰度发版与线上热更防护确定性审计：强制新功能模块挂载远程熔断开关（Kill-Switch）并内置本地离线默认兜底防远端超时白屏（`FEATURE_FLAG_KILLSWITCH_OR_FALLBACK_MISSING`）、约束首波小流量灰度爆炸半径（`<= 10%~25%`）与最短驻留观察窗口（`CANARY_ROLLOUT_BLAST_RADIUS_EXCEEDED`）、强制绑定 `>= 99.0%` 无崩溃会话率 SLA、`<= 0.5%` 首帧黑屏熔断线及上一稳定版热更清单回滚指针（`AUTO_ROLLBACK_CRASH_BREAKER_MISSING`）、严禁提审期隐藏付费/未审分支并在过审后动态切开关的违规伪装行为（`STORE_REVIEW_CLOAKING_VIOLATION`），并强制远程配置数字签名防篡改与 `>= 60s` 防轮询风暴间隔（`REMOTE_CONFIG_SIGNATURE_OR_POLL_STORM_TRAP`）。
 28. **🛡️ AI 角色对话防提示词注入、UGC 实时审核与商店适龄分级门禁 (`inspect_ugc_moderation_age_rating`)**：
     - 面向 **微信/抖音小游戏、B站 Toy、iOS App Store、Google Play 与 Steam** 提审前互动短剧/AI NPC 对话合规确定性审计：强制玩家自定义输入与 AI 对话接入实时文本风控接口（如 `msgSecCheck`）并内置离线敏感词兜底库（`UGC_MODERATION_FILTER_OR_FALLBACK_MISSING`）、针对 AI 角色自由对话强制固化不可变系统提示词分隔符、生成结果二次风控拦截与 `<= 200` 字输入上限防越狱注入（`AI_NPC_PROMPT_INJECTION_OR_OUTPUT_UNSCREENED`）、强制提供端内一键举报/拉黑入口及国内渠道必备的 AIGC 交互合成显著标识（`UGC_REPORT_ENTRY_OR_AIGC_WATERMARK_MISSING`）、双向对账 `8+`/`12+`/`16+`/`18+` 适龄分级与恐怖/暴力/模拟博弈等内容标签及渠道禁入红线（`AGE_RATING_DESCRIPTOR_MISMATCH_OR_PROHIBITED`），并对自定义头像/图片上传强制执行黄暴+OCR 扫描、EXIF 定位信息剥离与 `<= 2048 KB` 体积封顶（`CUSTOM_UPLOAD_SCAN_OR_EXIF_STRIP_MISSING`）。
+29. **🔐 可复现构建、CycloneDX SBOM 供应链锁死与原生/WASM 封签门禁 (`inspect_supply_chain_reproducible_build`)**：
+    - 面向 **微信/抖音小游戏、B站 Toy、Android APK、Windows EXE 与 Steam** 发版封包前软件供应链与确定性构建审计：拦截缺失锁文件或混入 `latest`/`*`/未锁哈希 `git+` 浮动依赖（`LOCKFILE_MISSING_OR_FLOATING_DEPENDENCY`）、强制固定 `SOURCE_DATE_EPOCH`、归档条目确定性排序与同源码构建 SHA-256 一致性以保障差量热更不重下整包视频（`NON_REPRODUCIBLE_BUILD_ARTIFACT`）、强制产出 CycloneDX/SPDX 物料清单并清零高危/严重 CVE 漏洞（`SBOM_MISSING_OR_CRITICAL_VULN_UNRESOLVED`）、核验 `.wasm`/原生插件哈希白名单与桌面/安卓端正式代码签名（`UNSIGNED_BINARY_OR_UNVERIFIED_WASM_MODULE`），并拦截 CI 环境变量直透前端包及脏工作区构建溯源缺失（`BUILD_PROVENANCE_OR_ENV_SECRET_RESIDUE`）。
 
 ---
 

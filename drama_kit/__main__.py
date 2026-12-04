@@ -30,6 +30,7 @@ from .gates import (
     inspect_telemetry_privacy_anticheat,
     inspect_liveops_feature_flag_rollback,
     inspect_ugc_moderation_age_rating,
+    inspect_supply_chain_reproducible_build,
 )
 from .storyboard_prompt import (
     standardize_shot_prompt,
@@ -560,6 +561,29 @@ def main() -> None:
             },
             target="wechat_minigame",
         )
+        supply_chain_report = inspect_supply_chain_reproducible_build(
+            {
+                "lockfile_committed": True,
+                "dependencies": [
+                    {"name": "pixi.js", "version": "8.4.1"},
+                    {"name": "howler", "version": "2.2.4"},
+                ],
+                "source_date_epoch_pinned": True,
+                "deterministic_archive_order": True,
+                "artifact_hash_reproducible": True,
+                "sbom_generated": True,
+                "sbom_format": "cyclonedx-1.5",
+                "critical_vuln_count": 0,
+                "high_vuln_count": 0,
+                "has_wasm_or_native_addons": True,
+                "binary_allowlist_hashes_verified": True,
+                "native_binaries_signed": False,
+                "raw_ci_env_passthrough": False,
+                "dirty_worktree_build": False,
+                "git_commit_sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+            },
+            target="wechat_minigame",
+        )
 
         print(
             json.dumps(
@@ -739,6 +763,13 @@ def main() -> None:
                         "target": ugc_moderation_report.target,
                         "violations": ugc_moderation_report.violations,
                         "metrics": ugc_moderation_report.metrics,
+                    },
+                    "supply_chain_reproducible_gate": {
+                        "passed": supply_chain_report.passed,
+                        "score": supply_chain_report.score,
+                        "target": supply_chain_report.target,
+                        "violations": supply_chain_report.violations,
+                        "metrics": supply_chain_report.metrics,
                     },
                 },
                 ensure_ascii=False,

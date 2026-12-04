@@ -7,7 +7,7 @@ quality gate, vertical video caption safe-zone inspector & six-segment storyboar
 prompt standardizer for AI Short-Drama & Game Studios.
 """
 
-__version__ = "0.27.0"
+__version__ = "0.28.0"
 
 from .gates import (
     validate_episode_outline,
@@ -38,6 +38,7 @@ from .gates import (
     inspect_telemetry_privacy_anticheat,
     inspect_liveops_feature_flag_rollback,
     inspect_ugc_moderation_age_rating,
+    inspect_supply_chain_reproducible_build,
     OutlineGateReport,
     BudgetEstimate,
     WebGameHealthReport,
@@ -65,6 +66,7 @@ from .gates import (
     TelemetryPrivacyAnticheatReport,
     LiveopsFeatureFlagRollbackReport,
     UgcModerationAgeRatingReport,
+    SupplyChainReproducibleReport,
     STUDIO_BGM_LIBRARY_PRESETS,
     PLATFORM_SAFE_MARGINS,
     COVER_RATIO_PRESETS,
@@ -89,6 +91,7 @@ from .gates import (
     TELEMETRY_PRIVACY_ANTICHEAT_LIMITS,
     LIVEOPS_FEATURE_FLAG_ROLLBACK_LIMITS,
     UGC_MODERATION_AGE_RATING_LIMITS,
+    SUPPLY_CHAIN_REPRODUCIBLE_LIMITS,
 )
 from .storyboard_prompt import (
     standardize_shot_prompt,
@@ -127,6 +130,7 @@ __all__ = [
     "inspect_telemetry_privacy_anticheat",
     "inspect_liveops_feature_flag_rollback",
     "inspect_ugc_moderation_age_rating",
+    "inspect_supply_chain_reproducible_build",
     "standardize_shot_prompt",
     "OutlineGateReport",
     "BudgetEstimate",
@@ -155,6 +159,7 @@ __all__ = [
     "TelemetryPrivacyAnticheatReport",
     "LiveopsFeatureFlagRollbackReport",
     "UgcModerationAgeRatingReport",
+    "SupplyChainReproducibleReport",
     "STUDIO_BGM_LIBRARY_PRESETS",
     "PLATFORM_SAFE_MARGINS",
     "COVER_RATIO_PRESETS",
@@ -179,6 +184,7 @@ __all__ = [
     "TELEMETRY_PRIVACY_ANTICHEAT_LIMITS",
     "LIVEOPS_FEATURE_FLAG_ROLLBACK_LIMITS",
     "UGC_MODERATION_AGE_RATING_LIMITS",
+    "SUPPLY_CHAIN_REPRODUCIBLE_LIMITS",
     "DEFAULT_NEGATIVE_PROMPT",
     "MODEL_STYLE_PRESETS",
 ]
