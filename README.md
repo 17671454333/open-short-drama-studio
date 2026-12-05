@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[![CI](https://github.com/17671454333/open-short-drama-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/17671454333/open-short-drama-studio/actions/workflows/ci.yml)
+[![CI](https://github.com/zhand333/open-short-drama-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/zhand333/open-short-drama-studio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-success.svg)](pyproject.toml)
@@ -92,7 +92,7 @@ Most AI video & short-drama scripts fail before generation even starts: weak col
 ## 🚀 Quick Start (Zero Dependencies)
 
 ```bash
-git clone https://github.com/17671454333/open-short-drama-studio.git
+git clone https://github.com/zhand333/open-short-drama-studio.git
 cd open-short-drama-studio
 python -m drama_kit demo
 python -m unittest discover -s tests -v
@@ -116,4 +116,4 @@ python -m unittest discover -s tests -v
 | **HTML5 WebGame Pre-Flight Doctor** | ✅ Included (`inspect_webgame_bundle`) | 🚀 **6-Platform Build Automation (HTML5, EXE, APK, WeChat, Toy)** |
 | **8-Platform Zero-Popup Matrix Publisher** | — | 🚀 **One-Click Multi-Platform Publishing (Chrome M144+ Live CDP)** |
 
-> 🔗 **Underlying Infrastructure**: Check our cognitive agent security runtime & Chrome M144+ live CDP MCP server 👉 **[`17671454333/jev-cognitive-mcp`](https://github.com/17671454333/jev-cognitive-mcp)**
+> 🔗 **Underlying Infrastructure**: Check our cognitive agent security runtime & Chrome M144+ live CDP MCP server 👉 **[`zhand333/jev-cognitive-mcp`](https://github.com/zhand333/jev-cognitive-mcp)**
